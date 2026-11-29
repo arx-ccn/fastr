@@ -73,9 +73,17 @@ Config :: struct {
 	max_content_length_per_kind: map[u16]int,
 	// Global default content length limit in bytes. Default: 50 KiB.
 	max_content_length:          int,
+	// NIP-11 relay name. FASTR_NAME. Default: "fastr". "" = omit the field.
+	name:                        string,
+	// NIP-11 relay description. FASTR_DESCRIPTION.
+	// Default: "A high-performance Nostr relay". "" = omit the field.
+	description:                 string,
 	// NIP-11 administrative contact pubkey as 64-char lowercase hex.
 	// FASTR_PUBKEY accepts npub or hex. "" = absent from the info document.
 	pubkey:                      string,
+	// NIP-11 self: the relay's own pubkey as 64-char lowercase hex.
+	// FASTR_SELF accepts npub or hex. "" = absent from the info document.
+	self:                        string,
 	// NIP-11 contact string (e.g. mailto:, https://, npub). FASTR_CONTACT
 	// overrides it verbatim; when unset it defaults to `pubkey` as an npub.
 	// "" = absent.
@@ -88,6 +96,11 @@ Config :: struct {
 	// NIP-11 terms_of_service URL. FASTR_TOS_URL. "" = absent.
 	// Default: the ToS the relay serves itself at /tos.txt.
 	tos_url:                     string,
+	// NIP-11 software URL. FASTR_SOFTWARE. Default: the project homepage.
+	// "" = omit the field.
+	software:                    string,
+	// NIP-11 version string. FASTR_VERSION. Default: VERSION. "" = omit.
+	version:                     string,
 	// Terms-of-service text served verbatim at /tos.txt. Defaults to the
 	// embedded DEFAULT_TOS; FASTR_TOS_FILE points at a file to override it.
 	tos_text:                    string,
@@ -148,6 +161,14 @@ env_u64 :: proc(key: string, default: u64) -> u64 {
 	return n if ok else default
 }
 
+// Tri-state env string for NIP-11 fields: unset -> default, set -> value
+// verbatim ("" omits the field from the info document).
+@(private = "file")
+env_string :: proc(key: string, default: string, allocator: mem.Allocator) -> string {
+	val, found := os.lookup_env(key, allocator)
+	return val if found else default
+}
+
 load_config :: proc(allocator := context.allocator, use := Config_Use.Serve) -> Config {
 	gift_wrap_read: policy.Gift_Wrap_Read
 	raw := os.get_env("FASTR_GIFT_WRAPS_REQUIRE_AUTH", context.temp_allocator)
@@ -191,9 +212,21 @@ load_config :: proc(allocator := context.allocator, use := Config_Use.Serve) -> 
 		data_dir = "./data"
 	}
 
+	// NIP-11 identity strings: unset keeps the defaults, "" omits the field.
+	name := env_string("FASTR_NAME", "fastr", allocator)
+	description := env_string("FASTR_DESCRIPTION", "A high-performance Nostr relay", allocator)
+	software := env_string("FASTR_SOFTWARE", "https://github.com/arx-ccn/fastr", allocator)
+	version := env_string("FASTR_VERSION", VERSION, allocator)
+
 	pubkey := ""
 	if raw, found := os.lookup_env("FASTR_PUBKEY", context.temp_allocator); found && raw != "" {
 		pubkey = parse_pubkey("FASTR_PUBKEY", raw, allocator)
+	}
+
+	// FASTR_SELF is the relay's own NIP-11 pubkey; unset or "" omits it.
+	self := ""
+	if raw, found := os.lookup_env("FASTR_SELF", context.temp_allocator); found && raw != "" {
+		self = parse_pubkey("FASTR_SELF", raw, allocator)
 	}
 
 	// FASTR_CONTACT overrides the NIP-11 contact verbatim (set it to "" to omit
@@ -321,11 +354,16 @@ load_config :: proc(allocator := context.allocator, use := Config_Use.Serve) -> 
 			"FASTR_MAX_CONTENT_LENGTH_PER_KIND",
 			allocator,
 		),
+		name = name,
+		description = description,
 		pubkey = pubkey,
+		self = self,
 		contact = contact,
 		icon = icon,
 		banner = banner,
 		tos_url = tos_url,
+		software = software,
+		version = version,
 		tos_text = tos_text,
 		min_pow_difficulty = min_pow,
 		whitelist = whitelist,

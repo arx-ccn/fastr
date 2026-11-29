@@ -29,6 +29,97 @@ test_relay_info_json_valid :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_relay_info_name_description :: proc(t: ^testing.T) {
+	// Unset: defaults.
+	os.unset_env("FASTR_NAME")
+	os.unset_env("FASTR_DESCRIPTION")
+	cfg, info := default_info()
+	_ = cfg
+	testing.expect_value(t, info.name, "fastr")
+	testing.expect_value(t, info.description, "A high-performance Nostr relay")
+	obj := parse_info(t, relay_info_json(&info, context.temp_allocator))
+	name, _ := obj["name"].(string)
+	testing.expect_value(t, name, "fastr")
+	desc, _ := obj["description"].(string)
+	testing.expect_value(t, desc, "A high-performance Nostr relay")
+
+	// Set: values flow through the config into the document, JSON-escaped.
+	os.set_env("FASTR_NAME", `Aida's relay "brrr"`)
+	os.set_env("FASTR_DESCRIPTION", "line one\nline two")
+	defer os.unset_env("FASTR_NAME")
+	defer os.unset_env("FASTR_DESCRIPTION")
+	_, info2 := default_info()
+	testing.expect_value(t, info2.name, `Aida's relay "brrr"`)
+	testing.expect_value(t, info2.description, "line one\nline two")
+	obj2 := parse_info(t, relay_info_json(&info2, context.temp_allocator))
+	name2, _ := obj2["name"].(string)
+	testing.expect_value(t, name2, `Aida's relay "brrr"`)
+	desc2, _ := obj2["description"].(string)
+	testing.expect_value(t, desc2, "line one\nline two")
+}
+
+// NIP-11: every field is optional. Each env var is tri-state: unset ->
+// default, set -> custom value, set to "" -> field omitted from the document.
+@(test)
+test_relay_info_fields_tri_state :: proc(t: ^testing.T) {
+	// Defaults: name/description/software/version present, self absent.
+	unset_keys := []string{"FASTR_NAME", "FASTR_DESCRIPTION", "FASTR_SELF", "FASTR_SOFTWARE", "FASTR_VERSION", "FASTR_PUBKEY", "FASTR_CONTACT"}
+	for k in unset_keys {
+		os.unset_env(k)
+	}
+	_, info := default_info()
+	testing.expect_value(t, info.software, "https://github.com/arx-ccn/fastr")
+	testing.expect_value(t, info.version, VERSION)
+	testing.expect_value(t, info.self, "")
+	obj := parse_info(t, relay_info_json(&info, context.temp_allocator))
+	testing.expect_value(t, obj["software"].(string), "https://github.com/arx-ccn/fastr")
+	testing.expect_value(t, obj["version"].(string), VERSION)
+	_, has_self := obj["self"]
+	testing.expect(t, !has_self, "self must be absent when FASTR_SELF is unset")
+
+	// Custom values flow through, incl. npub/hex parsing for self.
+	os.set_env("FASTR_SELF", "3BF0C63FCB93463407AF97A5E5EE64FA883D107EF9E558472C4EB9AAAEFA459D")
+	os.set_env("FASTR_SOFTWARE", "https://example.com/soft")
+	os.set_env("FASTR_VERSION", "9.9.9-test")
+	defer os.unset_env("FASTR_SELF")
+	defer os.unset_env("FASTR_SOFTWARE")
+	defer os.unset_env("FASTR_VERSION")
+	_, info2 := default_info()
+	obj2 := parse_info(t, relay_info_json(&info2, context.temp_allocator))
+	testing.expect_value(
+		t,
+		obj2["self"].(string),
+		"3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d",
+	)
+	testing.expect_value(t, obj2["software"].(string), "https://example.com/soft")
+	testing.expect_value(t, obj2["version"].(string), "9.9.9-test")
+
+	// Off: empty env omits the fields; structured fields remain.
+	os.unset_env("FASTR_SELF")
+	os.set_env("FASTR_NAME", "")
+	os.set_env("FASTR_DESCRIPTION", "")
+	os.set_env("FASTR_SOFTWARE", "")
+	os.set_env("FASTR_VERSION", "")
+	os.set_env("FASTR_CONTACT", "")
+	defer os.unset_env("FASTR_NAME")
+	defer os.unset_env("FASTR_DESCRIPTION")
+	defer os.unset_env("FASTR_SOFTWARE")
+	defer os.unset_env("FASTR_VERSION")
+	defer os.unset_env("FASTR_CONTACT")
+	_, info3 := default_info()
+	obj3 := parse_info(t, relay_info_json(&info3, context.temp_allocator))
+	omitted := []string{"name", "description", "software", "version", "self", "pubkey", "contact"}
+	for k in omitted {
+		_, has := obj3[k]
+		testing.expectf(t, !has, "%s must be omitted when set to empty", k)
+	}
+	_, has_nips := obj3["supported_nips"]
+	testing.expect(t, has_nips, "supported_nips must always be present")
+	_, has_lim := obj3["limitation"]
+	testing.expect(t, has_lim, "limitation must always be present")
+}
+
+@(test)
 test_relay_info_supported_nips :: proc(t: ^testing.T) {
 	cfg, info := default_info()
 	_ = cfg

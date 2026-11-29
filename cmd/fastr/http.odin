@@ -45,6 +45,7 @@ Relay_Info :: struct {
 	name:                     string,
 	description:              string,
 	pubkey:                   string, // "" = absent
+	self:                     string, // "" = absent
 	owner:                    string,
 	contact:                  string, // "" = absent
 	icon:                     string, // "" = absent
@@ -102,9 +103,10 @@ relay_info_from_config :: proc(cfg: ^Config, allocator := context.allocator) -> 
 		acceptance = cfg.grasp_acceptance
 	}
 	return Relay_Info {
-		name = "fastr",
-		description = "A high-performance Nostr relay",
+		name = cfg.name,
+		description = cfg.description,
 		pubkey = cfg.pubkey,
+		self = cfg.self,
 		owner = grasp_owner(cfg, allocator),
 		contact = cfg.contact,
 		icon = cfg.icon,
@@ -114,8 +116,8 @@ relay_info_from_config :: proc(cfg: ^Config, allocator := context.allocator) -> 
 		supported_grasps = supported_grasps,
 		repo_acceptance_criteria = acceptance,
 		curation = cfg.grasp_curation if cfg.grasp_enabled else "",
-		software = "fastr",
-		version = VERSION,
+		software = cfg.software,
+		version = cfg.version,
 		limitation = Limitation {
 			max_message_length     = cfg.max_message_bytes,
 			max_subscriptions      = cfg.max_subscriptions_per_conn,
@@ -165,37 +167,56 @@ write_json_string :: proc(b: ^strings.Builder, s: string) {
 }
 
 // Hand-rolled JSON serialization - cold path, but keep it dependency-free.
+// All fields are optional (NIP-11): empty strings are omitted, so write_key
+// tracks the separator instead of assuming a fixed first field.
 relay_info_json :: proc(info: ^Relay_Info, allocator := context.allocator) -> string {
 	b := strings.builder_make(allocator)
-	strings.write_string(&b, `{"name":`)
-	write_json_string(&b, info.name)
-	strings.write_string(&b, `,"description":`)
-	write_json_string(&b, info.description)
+	first := true
+	write_key :: proc(b: ^strings.Builder, first: ^bool, key: string) {
+		strings.write_byte(b, '{' if first^ else ',')
+		first^ = false
+		strings.write_string(b, `"`)
+		strings.write_string(b, key)
+		strings.write_string(b, `":`)
+	}
+	if info.name != "" {
+		write_key(&b, &first, "name")
+		write_json_string(&b, info.name)
+	}
+	if info.description != "" {
+		write_key(&b, &first, "description")
+		write_json_string(&b, info.description)
+	}
 	if info.pubkey != "" {
-		strings.write_string(&b, `,"pubkey":`)
+		write_key(&b, &first, "pubkey")
 		write_json_string(&b, info.pubkey)
 	}
+	if info.self != "" {
+		write_key(&b, &first, "self")
+		write_json_string(&b, info.self)
+	}
 	if info.owner != "" {
-		strings.write_string(&b, `,"owner":`)
+		write_key(&b, &first, "owner")
 		write_json_string(&b, info.owner)
 	}
 	if info.contact != "" {
-		strings.write_string(&b, `,"contact":`)
+		write_key(&b, &first, "contact")
 		write_json_string(&b, info.contact)
 	}
 	if info.icon != "" {
-		strings.write_string(&b, `,"icon":`)
+		write_key(&b, &first, "icon")
 		write_json_string(&b, info.icon)
 	}
 	if info.banner != "" {
-		strings.write_string(&b, `,"banner":`)
+		write_key(&b, &first, "banner")
 		write_json_string(&b, info.banner)
 	}
 	if info.tos != "" {
-		strings.write_string(&b, `,"terms_of_service":`)
+		write_key(&b, &first, "terms_of_service")
 		write_json_string(&b, info.tos)
 	}
-	strings.write_string(&b, `,"supported_nips":[`)
+	write_key(&b, &first, "supported_nips")
+	strings.write_byte(&b, '[')
 	for nip, i in info.supported_nips {
 		if i > 0 {
 			strings.write_byte(&b, ',')
@@ -204,7 +225,8 @@ relay_info_json :: proc(info: ^Relay_Info, allocator := context.allocator) -> st
 	}
 	strings.write_byte(&b, ']')
 	if len(info.supported_grasps) > 0 {
-		strings.write_string(&b, `,"supported_grasps":[`)
+		write_key(&b, &first, "supported_grasps")
+		strings.write_byte(&b, '[')
 		for g, i in info.supported_grasps {
 			if i > 0 {
 				strings.write_byte(&b, ',')
@@ -213,22 +235,27 @@ relay_info_json :: proc(info: ^Relay_Info, allocator := context.allocator) -> st
 		}
 		strings.write_byte(&b, ']')
 		if info.repo_acceptance_criteria != "" {
-			strings.write_string(&b, `,"repo_acceptance_criteria":`)
+			write_key(&b, &first, "repo_acceptance_criteria")
 			write_json_string(&b, info.repo_acceptance_criteria)
 		}
 		if info.curation != "" {
-			strings.write_string(&b, `,"curation":`)
+			write_key(&b, &first, "curation")
 			write_json_string(&b, info.curation)
 		}
 	}
-	strings.write_string(&b, `,"software":`)
-	write_json_string(&b, info.software)
-	strings.write_string(&b, `,"version":`)
-	write_json_string(&b, info.version)
+	if info.software != "" {
+		write_key(&b, &first, "software")
+		write_json_string(&b, info.software)
+	}
+	if info.version != "" {
+		write_key(&b, &first, "version")
+		write_json_string(&b, info.version)
+	}
 	lim := &info.limitation
+	write_key(&b, &first, "limitation")
 	fmt.sbprintf(
 		&b,
-		`,"limitation":{{"max_message_length":%d,"max_subscriptions":%d,` +
+		`{{"max_message_length":%d,"max_subscriptions":%d,` +
 		`"max_filters":%d,"max_limit":%d,"max_subid_length":%d,"max_event_tags":%d,` +
 		`"max_content_length":%d,"default_limit":%d,"created_at_upper_limit":%d,` +
 		`"created_at_lower_limit":%d,"min_pow_difficulty":%d,"auth_required":%v}}`,

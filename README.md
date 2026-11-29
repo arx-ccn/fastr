@@ -193,9 +193,16 @@ Accepts bare event objects or `["EVENT", {...}]` envelopes, because the world is
 | `FASTR_GIFT_WRAPS_REQUIRE_AUTH` | `false` | Set to `true` or `1` to require NIP-42 authentication as a tagged recipient to read kind 1059 |
 | `FASTR_SYNC_PEERS` | unset | Comma-separated `ws(s)://` relay URLs to pull-sync from (NIP-77). Empty = disabled |
 | `FASTR_SYNC_INTERVAL` | `3600` | Seconds between sync passes |
+| `FASTR_NAME` | `fastr` | NIP-11 relay `name`. Set to empty to omit the field |
+| `FASTR_DESCRIPTION` | `A high-performance Nostr relay` | NIP-11 relay `description`. Set to empty to omit the field |
 | `FASTR_PUBKEY` | unset | NIP-11 admin contact pubkey, as `npub1...` or 64-char hex |
+| `FASTR_SELF` | unset | NIP-11 `self`: the relay's own pubkey, as `npub1...` or 64-char hex |
 | `FASTR_CONTACT` | admin npub | NIP-11 `contact` (e.g. `mailto:`, URL, npub). Defaults to `FASTR_PUBKEY` encoded as an `npub1...`; set to empty to omit |
 | `FASTR_ICON` | `<relay url>/icon.png` | NIP-11 icon URL; the relay serves a built-in icon at `/icon.png`. Set to empty to omit |
+| `FASTR_BANNER` | `<relay url>/banner.png` | NIP-11 banner URL; the relay serves a built-in banner at `/banner.png`. Set to empty to omit |
+| `FASTR_TOS_URL` | `<relay url>/tos.txt` | NIP-11 `terms_of_service` URL; the relay serves its ToS at `/tos.txt` (override the text with `FASTR_TOS_FILE`). Set to empty to omit |
+| `FASTR_SOFTWARE` | `https://github.com/arx-ccn/fastr` | NIP-11 `software` URL. Set to empty to omit the field |
+| `FASTR_VERSION` | build version | NIP-11 `version` string. Set to empty to omit the field |
 
 `FASTR_WHITELIST` works without GRASP. Set `FASTR_URL` to the URL clients use
 for NIP-42. Unset `FASTR_WHITELIST` to disable this check. An empty list or an
