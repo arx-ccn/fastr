@@ -326,6 +326,45 @@ test_icon_response_serves_png :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_load_dotenv :: proc(t: ^testing.T) {
+	path := "fastr_test_dotenv.env"
+	defer os.remove(path)
+	content := `# comment line
+FASTR_DOTENV_A=from-file
+export FASTR_DOTENV_B="quoted value"
+FASTR_DOTENV_C='single quoted'
+FASTR_DOTENV_D=inline value # trailing comment
+FASTR_DOTENV_E=
+not an assignment
+`
+	testing.expect(t, os.write_entire_file(path, transmute([]u8)content) == nil)
+
+	// Pre-set var must win over the file.
+	os.set_env("FASTR_DOTENV_A", "from-env")
+	defer os.unset_env("FASTR_DOTENV_A")
+	dotenv_keys := []string{"FASTR_DOTENV_B", "FASTR_DOTENV_C", "FASTR_DOTENV_D", "FASTR_DOTENV_E"}
+	for k in dotenv_keys {
+		os.unset_env(k)
+	}
+	defer os.unset_env("FASTR_DOTENV_B")
+	defer os.unset_env("FASTR_DOTENV_C")
+	defer os.unset_env("FASTR_DOTENV_D")
+	defer os.unset_env("FASTR_DOTENV_E")
+
+	load_dotenv(path, context.temp_allocator)
+	testing.expect_value(t, os.get_env("FASTR_DOTENV_A", context.temp_allocator), "from-env")
+	testing.expect_value(t, os.get_env("FASTR_DOTENV_B", context.temp_allocator), "quoted value")
+	testing.expect_value(t, os.get_env("FASTR_DOTENV_C", context.temp_allocator), "single quoted")
+	testing.expect_value(t, os.get_env("FASTR_DOTENV_D", context.temp_allocator), "inline value")
+	v, found := os.lookup_env("FASTR_DOTENV_E", context.temp_allocator)
+	testing.expect(t, found, "empty value must still be set")
+	testing.expect_value(t, v, "")
+
+	// Missing file is a no-op.
+	load_dotenv("fastr_test_dotenv_missing.env", context.temp_allocator)
+}
+
+@(test)
 test_config_port_override :: proc(t: ^testing.T) {
 	os.set_env("FASTR_PORT", "9000")
 	cfg := load_config(context.temp_allocator)

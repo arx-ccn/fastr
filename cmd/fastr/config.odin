@@ -148,7 +148,68 @@ env_u64 :: proc(key: string, default: u64) -> u64 {
 	return n if ok else default
 }
 
+// Standard dotenv behavior: load KEY=value lines from a .env file (default
+// "./.env"; FASTR_ENV_FILE overrides the path, "" disables loading). A missing
+// file is fine. Existing environment variables always win. Blank lines and
+// `#` comments are skipped, `export ` prefixes and quoted values are accepted.
+@(private)
+load_dotenv :: proc(path: string, allocator: mem.Allocator) {
+	data, err := os.read_entire_file_from_path(path, allocator)
+	if err != nil {
+		return
+	}
+	for line_raw in strings.split(string(data), "\n", allocator) {
+		line := strings.trim_space(line_raw)
+		if line == "" || strings.has_prefix(line, "#") {
+			continue
+		}
+		line = strings.trim_prefix(line, "export ")
+		eq := strings.index_byte(line, '=')
+		if eq <= 0 {
+			continue
+		}
+		key := strings.trim_space(line[:eq])
+		if !valid_env_key(key) {
+			continue
+		}
+		value := strings.trim_space(line[eq + 1:])
+		if len(value) >= 2 &&
+		   (value[0] == '"' || value[0] == '\'') &&
+		   value[len(value) - 1] == value[0] {
+			value = value[1:len(value) - 1]
+		} else if i := strings.index(value, " #"); i >= 0 {
+			value = strings.trim_space(value[:i]) // inline comment
+		}
+		if _, found := os.lookup_env(key, context.temp_allocator); !found {
+			os.set_env(key, value)
+		}
+	}
+}
+
+@(private = "file")
+valid_env_key :: proc(key: string) -> bool {
+	if key == "" {
+		return false
+	}
+	for c in key {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 load_config :: proc(allocator := context.allocator, use := Config_Use.Serve) -> Config {
+	// Dotenv first so every FASTR_* lookup below sees file values (unless the
+	// variable is already set in the environment).
+	env_file, env_file_found := os.lookup_env("FASTR_ENV_FILE", context.temp_allocator)
+	if !env_file_found {
+		env_file = ".env"
+	}
+	if env_file != "" {
+		load_dotenv(env_file, context.temp_allocator)
+	}
+
 	gift_wrap_read: policy.Gift_Wrap_Read
 	raw := os.get_env("FASTR_GIFT_WRAPS_REQUIRE_AUTH", context.temp_allocator)
 	switch raw {

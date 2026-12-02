@@ -1,6 +1,10 @@
 data/
 trees/
 
+# .env files
+.env*
+!.env.example
+
 # Odin build artifacts
 /fastr
 /fastr-acme

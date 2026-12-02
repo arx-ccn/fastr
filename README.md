@@ -180,6 +180,7 @@ Accepts bare event objects or `["EVENT", {...}]` envelopes, because the world is
 | `FASTR_PORT` | `8080` | Listen port |
 | `FASTR_ADDR` | `0.0.0.0` | Bind address |
 | `FASTR_DATA_DIR` | `./data` | Data directory |
+| `FASTR_ENV_FILE` | `./.env` | dotenv file loaded at startup (`KEY=value` lines, `#` comments, quotes ok). Existing environment variables always win; a missing file is fine. Set to empty to disable |
 | `FASTR_MAX_CONNECTIONS` | `1024` | Max concurrent connections, including incomplete TLS handshakes |
 | `FASTR_MAX_SUBSCRIPTIONS` | `20` | Max subscriptions per connection |
 | `FASTR_MAX_FILTERS` | `32` | Max filters per subscription |
